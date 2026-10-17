@@ -296,7 +296,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .modal-body { max-height: calc(100vh - 140px); overflow: auto; padding: 18px; }
 .modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; }
 /* 选图弹窗：标题 + 图片区 + 底部操作条三段式，操作条永远留在弹窗内可见。 */
-.modal.picker-modal { display: flex; flex-direction: column; height: min(86vh, 820px); }
+.modal.picker-modal { display: flex; flex-direction: column; height: min(92vh, 920px); }
 .modal.picker-modal > header { flex: none; }
 .modal.picker-modal .modal-body { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; max-height: none; overflow: hidden; }
 .modal.picker-modal .modal-actions { position: relative; z-index: 1; flex: none; padding: 12px 0 0; border-top: 1px solid var(--line); background: var(--paper-strong); }

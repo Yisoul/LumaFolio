@@ -41,9 +41,9 @@ export default function JustifiedPhotoGrid(props: JustifiedPhotoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = useState(0)
-  const zoomRef = useRef({ scale: 1, frame: 0, idle: 0 })
-  /** 缩放提交后按高度比例还原滚动位置，避免整屏内容突然跳走。 */
-  const pendingScrollRef = useRef<{ top: number; height: number } | null>(null)
+  const zoomRef = useRef({ factor: 1, frame: 0 })
+  /** 缩放提交后把鼠标下那张照片钉在光标的同一位置，避免整屏内容突然跳走。 */
+  const pendingScrollRef = useRef<{ id: string; offset: number; cursorY: number } | null>(null)
   const minSize = props.minSize ?? 120
   const maxSize = props.maxSize ?? 360
   // 手势期间父组件可能重渲染，这里用 ref 存最新值，监听只挂一次，避免提交被清理掉。
@@ -97,58 +97,61 @@ export default function JustifiedPhotoGrid(props: JustifiedPhotoGridProps) {
   ), [containerWidth, props.photos, props.targetHeight])
   const positions = useMemo(() => layoutTilePositions(layout.rows, 6, CAPTION_HEIGHT), [layout])
 
-  // 缩放落定后按高度比例还原滚动位置：同一张照片还在原来的相对位置，不会整屏跳走。
+  // 缩放落定后把锚点照片放回原来的视口位置，滚动位置不会再漂。
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
     if (!pending) return
     pendingScrollRef.current = null
     const node = containerRef.current
     const host = node?.parentElement
-    if (!node || !host || pending.height <= 0) return
-    const ratio = node.scrollHeight / pending.height
-    if (Math.abs(ratio - 1) < 0.001) return
-    host.scrollTop = Math.round(pending.top * ratio)
+    if (!node || !host) return
+    const anchor = Array.from(node.children).find((child) => (child as HTMLElement).dataset.assetId === pending.id) as HTMLElement | undefined
+    if (!anchor) return
+    const offset = anchor.getBoundingClientRect().top - pending.cursorY
+    const delta = offset - pending.offset
+    if (Math.abs(delta) >= 1) host.scrollTop += delta
   }, [positions.height])
 
   useEffect(() => {
     const node = gridRef.current
     if (!node) return
 
-    const paint = () => {
-      zoomRef.current.frame = 0
-      const { scale } = zoomRef.current
-      node.style.transformOrigin = 'top left'
-      node.style.transform = scale === 1 ? '' : `scale(${scale})`
-    }
-    const commit = () => {
-      zoomRef.current.idle = 0
-      const { scale } = zoomRef.current
-      zoomRef.current.scale = 1
-      node.style.transform = ''
-      node.style.willChange = ''
-      if (Math.abs(scale - 1) < 0.001) return
-      const { min, max } = boundsRef.current
-      const next = Math.max(min, Math.min(max, Math.round(targetHeightRef.current * scale)))
-      if (next === targetHeightRef.current) return
-      const host = node.parentElement
-      if (host) pendingScrollRef.current = { top: host.scrollTop, height: node.scrollHeight }
-      sizeChangeRef.current?.(next)
-    }
     const onWheel = (event: WheelEvent) => {
       if (!sizeChangeRef.current) return
       if (!event.ctrlKey && !event.metaKey) return
       event.preventDefault()
       const factor = event.deltaY > 0 ? 0.92 : 1.08
-      // 预览比例也要卡在设置允许的区间里：已经到最小/最大时继续滚轮，画面不再继续缩/放再弹回。
-      const { min, max } = boundsRef.current
-      const targetHeight = Math.max(1, targetHeightRef.current)
-      const minScale = Math.min(1, min / targetHeight)
-      const maxScale = Math.max(1, max / targetHeight)
-      zoomRef.current.scale = Math.max(minScale, Math.min(maxScale, zoomRef.current.scale * factor))
-      node.style.willChange = 'transform'
-      if (!zoomRef.current.frame) zoomRef.current.frame = window.requestAnimationFrame(paint)
-      if (zoomRef.current.idle) window.clearTimeout(zoomRef.current.idle)
-      zoomRef.current.idle = window.setTimeout(commit, 140)
+      zoomRef.current.factor *= factor
+      if (zoomRef.current.frame) return
+      // 一帧只重排一次：直接按新尺寸排，不再用 transform 预览，滚动位置不会跟着缩放漂移。
+      zoomRef.current.frame = window.requestAnimationFrame(() => {
+        zoomRef.current.frame = 0
+        const { min, max } = boundsRef.current
+        const current = targetHeightRef.current
+        const next = Math.max(min, Math.min(max, Math.round(current * zoomRef.current.factor)))
+        zoomRef.current.factor = 1
+        if (next === current) return
+        const host = node.parentElement
+        if (host) {
+          const hostTop = host.getBoundingClientRect().top
+          const children = Array.from(node.children) as HTMLElement[]
+          // 优先钉住鼠标下面那张图；鼠标落在空白处时退回第一张可见照片。
+          const underCursor = children.find((child) => {
+            const rect = child.getBoundingClientRect()
+            return rect.top <= event.clientY && rect.bottom >= event.clientY
+          })
+          const anchor = underCursor ?? children.find((child) => child.getBoundingClientRect().bottom > hostTop + 8)
+          const cursorY = underCursor ? event.clientY : hostTop
+          if (anchor?.dataset.assetId) {
+            pendingScrollRef.current = {
+              id: anchor.dataset.assetId,
+              offset: anchor.getBoundingClientRect().top - cursorY,
+              cursorY
+            }
+          }
+        }
+        sizeChangeRef.current?.(next)
+      })
     }
 
     // 挂在滚动容器上，鼠标落在图片区任何位置（包括行末空白）都能缩放。
@@ -157,12 +160,8 @@ export default function JustifiedPhotoGrid(props: JustifiedPhotoGridProps) {
     return () => {
       target.removeEventListener('wheel', onWheel)
       if (zoomRef.current.frame) window.cancelAnimationFrame(zoomRef.current.frame)
-      if (zoomRef.current.idle) window.clearTimeout(zoomRef.current.idle)
       zoomRef.current.frame = 0
-      zoomRef.current.idle = 0
-      zoomRef.current.scale = 1
-      node.style.transform = ''
-      node.style.willChange = ''
+      zoomRef.current.factor = 1
     }
   }, [])
 
@@ -212,6 +211,7 @@ function PhotoTile(props: {
   return (
     <figure
       className={`tile ${props.selected ? 'selected' : ''} ${props.active ? 'active' : ''}`}
+      data-asset-id={props.asset.id}
       style={{ left: `${props.left}px`, top: `${props.top}px`, width: `${props.width}px`, height: `${props.height}px` }}
       onMouseEnter={() => props.onHover?.(props.asset)}
       onMouseLeave={() => props.onHover?.(null)}
