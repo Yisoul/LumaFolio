@@ -8,6 +8,11 @@ export function previewUrl(assetId: string, size = 1600): string {
   return `album-media://preview/${encodeURIComponent(assetId)}?size=${size}`
 }
 
+/** 视频走原文件流，用 Range 传输，渲染层用 <video> 直接播放。 */
+export function videoUrl(assetId: string): string {
+  return `album-media://video/${encodeURIComponent(assetId)}`
+}
+
 export function formatDate(value: string | null): string {
   if (!value) return '未知日期'
   const date = new Date(value)

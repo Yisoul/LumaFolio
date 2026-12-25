@@ -1,5 +1,7 @@
 import { app, BrowserWindow, Menu, net, protocol } from 'electron'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, createReadStream, existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { LEGACY_APP_FOLDER, migrateLegacyAppData } from './app-data'
@@ -164,6 +166,11 @@ async function initialize(): Promise<void> {
     try {
       const url = new URL(request.url)
       const assetId = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+      if (url.hostname === 'video') {
+        const location = database?.getPreferredLocation(assetId)
+        if (!location) return new Response('Video not found', { status: 404 })
+        return streamVideo(location.absolutePath, request)
+      }
       const size = Math.max(64, Math.min(4096, Number(url.searchParams.get('size') ?? 320)))
       const filePath = url.hostname === 'thumbnail'
         ? await thumbnails.getThumbnail(assetId, size)
@@ -251,3 +258,32 @@ app.on('before-quit', () => {
   database?.close()
   database = null
 })
+
+/** 给 <video> 做 Range 传输：拖动进度条需要 206 + Content-Range。 */
+async function streamVideo(filePath: string, request: Request): Promise<Response> {
+  const info = await stat(filePath)
+  const size = info.size
+  const type = filePath.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'
+  const range = request.headers.get('range')
+  if (!range) {
+    return new Response(Readable.toWeb(createReadStream(filePath)) as ReadableStream, {
+      status: 200,
+      headers: { 'content-type': type, 'content-length': String(size), 'accept-ranges': 'bytes' }
+    })
+  }
+  const match = /bytes=(\d*)-(\d*)/.exec(range)
+  let start = match?.[1] ? Number(match[1]) : 0
+  let end = match?.[2] ? Number(match[2]) : size - 1
+  if (!Number.isFinite(start) || start < 0) start = 0
+  if (!Number.isFinite(end) || end >= size) end = size - 1
+  if (start > end) return new Response(null, { status: 416, headers: { 'content-range': 'bytes */' + size } })
+  return new Response(Readable.toWeb(createReadStream(filePath, { start, end })) as ReadableStream, {
+    status: 206,
+    headers: {
+      'content-type': type,
+      'content-length': String(end - start + 1),
+      'content-range': 'bytes ' + start + '-' + end + '/' + size,
+      'accept-ranges': 'bytes'
+    }
+  })
+}

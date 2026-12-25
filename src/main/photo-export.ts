@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import type { ExportPhotosRequest, ExportPhotosResult } from '../shared/types'
 import type { AppDatabase } from './database'
 import { loadSourceForSharp } from './raw'
+import { isVideoExtension } from '../shared/media'
 
 /** 导出 JPEG 时的长边和画质；原图模式则按原样复制。 */
 export const PHOTO_EXPORT_LONG_EDGE = 2560
@@ -37,6 +38,11 @@ export async function exportPhotos(db: AppDatabase, request: ExportPhotosRequest
   for (const assetId of assetIds) {
     const location = db.getPreferredLocation(assetId)
     if (!location) {
+      result.skipped += 1
+      continue
+    }
+    // 视频不支持转 JPEG（没有解码器），只在「复制原图」模式下原样复制。
+    if (request.mode === 'jpeg' && isVideoExtension(location.absolutePath)) {
       result.skipped += 1
       continue
     }

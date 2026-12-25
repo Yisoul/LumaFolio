@@ -236,4 +236,29 @@ describe('LibraryScanner', () => {
     expect(locations.find((location) => location.absolutePath === originalPath)?.status).toBe('missing')
     expect(locations.find((location) => location.absolutePath === renamedPath)?.status).toBe('available')
   })
+
+  it('indexes videos and reads their dimensions from the container', async () => {
+    const box = (type: string, payload: Buffer): Buffer => {
+      const header = Buffer.alloc(8)
+      header.writeUInt32BE(8 + payload.length, 0)
+      header.write(type, 4, 4, 'latin1')
+      return Buffer.concat([header, payload])
+    }
+    const mvhd = Buffer.alloc(100)
+    mvhd.writeUInt32BE(1000, 12)
+    mvhd.writeUInt32BE(5000, 16)
+    const tkhd = Buffer.alloc(84)
+    tkhd.writeUInt32BE(1280 * 65536, 76)
+    tkhd.writeUInt32BE(720 * 65536, 80)
+    const moov = box('moov', Buffer.concat([box('mvhd', mvhd), box('trak', box('tkhd', tkhd))]))
+    await writeFile(join(rootDir, 'clip.mp4'), Buffer.concat([box('ftyp', Buffer.from('isom')), box('mdat', Buffer.alloc(32)), moov]))
+    const source = db.createSourceRoot(rootDir)
+
+    const result = await scanner.scanRoot(source)
+
+    expect(result.indexed).toBe(1)
+    const [asset] = db.searchAssets({ limit: 10, offset: 0 }).items
+    expect(asset.format).toBe('mp4')
+    expect([asset.width, asset.height]).toEqual([1280, 720])
+  })
 })

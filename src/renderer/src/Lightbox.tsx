@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { MediaAssetSummary } from '../../shared/types'
-import { formatCamera, formatDate, previewUrl, ratingStars, thumbnailUrl } from './helpers'
+import { formatCamera, formatDate, previewUrl, ratingStars, thumbnailUrl, videoUrl } from './helpers'
 import { useShortcut } from './shortcuts'
+import { isVideoFormat } from '../../shared/media'
 
 export interface LightboxProps {
   assets: MediaAssetSummary[]
@@ -51,6 +52,7 @@ export default function Lightbox(props: LightboxProps) {
   })
 
   if (!asset) return null
+  const video = isVideoFormat(asset.format)
 
   return (
     <div className="lightbox" onClick={(event) => { if (event.target === event.currentTarget) props.onClose() }}>
@@ -58,7 +60,9 @@ export default function Lightbox(props: LightboxProps) {
       <button className="lightbox-nav previous" onClick={() => step(-1)} aria-label="上一张">‹</button>
       {asset.missing
         ? <div className="lightbox-missing">原图不可用</div>
-        : <>
+        : video
+          ? <video className="lightbox-video" src={videoUrl(asset.id)} controls autoPlay playsInline />
+          : <>
           {/* 先用已经缓存的缩略图顶上，大图加载好再淡入，避免点开时白屏等待。 */}
           <img className={`lightbox-thumb ${loadedId === asset.id ? 'hidden' : ''}`} src={thumbnailUrl(asset.id, 960)} alt="" aria-hidden="true" />
           <img

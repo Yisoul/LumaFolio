@@ -6,6 +6,7 @@ import ContextMenu from './ContextMenu'
 import { confirmDialog } from './ConfirmDialog'
 import TextInputDialog from './TextInputDialog'
 import { useShortcut } from './shortcuts'
+import { isVideoFormat } from '../../shared/media'
 import { errorMessage, previewUrl, thumbnailUrl } from './helpers'
 
 interface EditorProps {
@@ -48,7 +49,7 @@ export default function Editor(props: EditorProps) {
 
   useEffect(() => {
     if (!document) return
-    void window.albumApi.albums.listAssets(document.work.albumId).then(setAlbumAssets)
+    void window.albumApi.albums.listAssets(document.work.albumId).then((assets) => setAlbumAssets(assets.filter((asset) => !isVideoFormat(asset.format))))
   }, [document?.work.albumId])
   useEffect(() => { void loadCustomFonts().then(setCustomFonts).catch(() => undefined) }, [])
   const activePage = document?.pages.find((page) => page.id === activePageId) ?? null

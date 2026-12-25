@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MediaAssetSummary } from '../../shared/types'
 import { computeJustifiedRows, layoutTilePositions, resolveContainerWidth, viewportSignature } from './grid'
-import { fileName, ratingStars, thumbnailUrl } from './helpers'
-import { IconCheck, IconStar } from './icons'
+import { fileName, ratingStars, thumbnailUrl, videoUrl } from './helpers'
+import { IconCheck, IconPlay, IconStar } from './icons'
+import { isVideoFormat } from '../../shared/media'
 
 /** 和 .tile-caption 的固定高度保持一致，用来算行间距。 */
 const CAPTION_HEIGHT = 24
@@ -208,6 +209,7 @@ function PhotoTile(props: {
   useEffect(() => { setFailed(false) }, [props.asset.id])
 
   const unavailable = props.asset.missing || failed
+  const video = isVideoFormat(props.asset.format)
   return (
     <figure
       className={`tile ${props.selected ? 'selected' : ''} ${props.active ? 'active' : ''}`}
@@ -226,14 +228,19 @@ function PhotoTile(props: {
         title={fileName(props.asset.primaryPath)}
       >
         {unavailable
-          ? <span className="tile-placeholder">原图不可用</span>
-          : <img
-            src={thumbnailUrl(props.asset.id, 480)}
-            alt={fileName(props.asset.primaryPath)}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailed(true)}
-          />}
+          ? <span className="tile-placeholder">{video ? '视频不可用' : '原图不可用'}</span>
+          : video
+            ? <>
+              <video className="tile-video" src={videoUrl(props.asset.id) + '#t=0.1'} preload="metadata" muted playsInline aria-label={fileName(props.asset.primaryPath)} onError={() => setFailed(true)} />
+              <span className="tile-play" aria-hidden="true"><IconPlay size={14} /></span>
+            </>
+            : <img
+              src={thumbnailUrl(props.asset.id, 480)}
+              alt={fileName(props.asset.primaryPath)}
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailed(true)}
+            />}
         {props.asset.favorite && <span className="tile-favorite" title="已收藏"><IconStar size={14} filled /></span>}
         {props.asset.locationCount > 1 && <span className="tile-badge">{props.asset.locationCount} 份副本</span>}
       </button>

@@ -7,8 +7,10 @@ import * as exifr from 'exifr'
 import sharp from 'sharp'
 import type { AppDatabase, MediaLocationInput, Orientation, SourceRoot } from './database'
 import { RAW_EXTENSIONS, extractRawPreview } from './raw'
+import { readVideoInfo } from './video'
+import { VIDEO_EXTENSIONS, isVideoExtension } from '../shared/media'
 
-const SUPPORTED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', ...RAW_EXTENSIONS])
+const SUPPORTED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', ...RAW_EXTENSIONS, ...VIDEO_EXTENSIONS])
 const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules', '$recycle.bin', 'system volume information'])
 
 /**
@@ -265,8 +267,9 @@ export class LibraryScanner {
     if (unchangedFile && existing?.metadataVersion === CURRENT_METADATA_VERSION) {
       return { id: existing.id, assetId: existing.assetId }
     }
-    const exif = await this.readExif(filePath)
-    const image = await readImageInfo(filePath)
+    const video = isVideoExtension(filePath)
+    const exif = video ? {} : await this.readExif(filePath)
+    const image = video ? await readVideoImage(filePath) : await readImageInfo(filePath)
     // 竖拍照片的像素是横的、靠 Orientation 标记旋转：库里的宽高要按显示方向存，
     // 否则缩略图/瀑布流先按横图占位，等图片加载出来再变高，整列会跳一下。
     const orientationValue = exif.Orientation ?? image.orientation
@@ -276,7 +279,7 @@ export class LibraryScanner {
     const contentHash = unchangedFile && existing
       ? this.db.getAssetContentHash(existing.assetId) ?? await hashFile(filePath)
       : await hashFile(filePath)
-    const orientation = normalizeOrientation(orientationValue, width, height)
+    const orientation: Orientation = video && (!width || !height) ? 'landscape' : normalizeOrientation(orientationValue, width, height)
     const input: MediaLocationInput = {
       rootId: root.id,
       absolutePath: filePath,
@@ -345,6 +348,13 @@ async function readImageInfo(filePath: string): Promise<ImageInfo> {
   const metadata = await sharp(filePath, { failOn: 'none' }).metadata()
   if (!metadata.width || !metadata.height) throw new Error('无法读取图片尺寸')
   return { width: metadata.width, height: metadata.height, format: metadata.format ?? extension, orientation: metadata.orientation }
+}
+
+/** 视频只从容器里读宽高，像素解码交给渲染层的 <video>。 */
+async function readVideoImage(filePath: string): Promise<ImageInfo> {
+  const extension = extname(filePath).slice(1).toLowerCase()
+  const info = await readVideoInfo(filePath).catch(() => null)
+  return { width: info?.width ?? 0, height: info?.height ?? 0, format: extension }
 }
 
 function normalizeOrientation(value: number | undefined, width: number, height: number): Orientation {

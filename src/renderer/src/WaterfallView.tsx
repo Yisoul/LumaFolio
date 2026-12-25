@@ -1,11 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Album, MediaAssetSummary, SearchFilters } from '../../shared/types'
 import Lightbox from './Lightbox'
-import { IconClose } from './icons'
+import { IconClose, IconPlay } from './icons'
+import { isVideoFormat } from '../../shared/media'
 import { useShortcut } from './shortcuts'
 import { TEMP_ALBUM_PREFIX, pickLatestTempAlbum } from './temp-album'
 import {
-  RATING_FILTER_OPTIONS, errorMessage, formatCamera, ratingFilterPatch, ratingStars, thumbnailUrl
+  RATING_FILTER_OPTIONS, errorMessage, formatCamera, ratingFilterPatch, ratingStars, thumbnailUrl, videoUrl
 } from './helpers'
 
 export interface WaterfallLibrarySource {
@@ -339,6 +340,7 @@ const WaterfallItem = memo(function WaterfallItem(props: {
     return () => { if (retryRef.current) window.clearTimeout(retryRef.current) }
   }, [props.asset.id])
   const ratio = props.asset.width > 0 && props.asset.height > 0 ? props.asset.width / props.asset.height : 1
+  const video = isVideoFormat(props.asset.format)
   const unavailable = props.asset.missing || failed
   // 扫描/生成缩略图的瞬间偶发 404，重试两次再判定不可用，避免图片闪一下消失。
   const retry = () => {
@@ -358,7 +360,12 @@ const WaterfallItem = memo(function WaterfallItem(props: {
     >
       {unavailable
         ? <div className="waterfall-placeholder" style={{ aspectRatio: ratio }}><span>▧</span><small>来源不可用</small></div>
-        : <img src={source} alt={fileName(props.asset.primaryPath)} loading="lazy" decoding="async" style={{ aspectRatio: ratio }} onLoad={() => setFailed(false)} onError={retry} />}
+        : video
+          ? <>
+            <video className="waterfall-video" src={videoUrl(props.asset.id) + '#t=0.1'} preload="metadata" muted playsInline style={{ aspectRatio: ratio }} onError={retry} />
+            <span className="waterfall-play" aria-hidden="true"><IconPlay size={14} /></span>
+          </>
+          : <img src={source} alt={fileName(props.asset.primaryPath)} loading="lazy" decoding="async" style={{ aspectRatio: ratio }} onLoad={() => setFailed(false)} onError={retry} />}
       {props.asset.rating > 0 && <span className="waterfall-stars" title={`相机内评星 ${props.asset.rating} 星`}>{ratingStars(props.asset.rating)}</span>}
       {props.asset.favorite && <span className="waterfall-favorite" title="已收藏">★</span>}
       {props.marked && <span className="waterfall-mark-badge" title="已加入临时相册">{props.pending ? '…' : '✓'}</span>}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Album, MediaAssetSummary, MediaLocation } from '../../shared/types'
-import { errorMessage, fileName, formatDateTime, formatDimensions, formatFileSize, previewUrl, ratingStars, thumbnailUrl } from './helpers'
+import { errorMessage, fileName, formatDateTime, formatDimensions, formatFileSize, previewUrl, ratingStars, thumbnailUrl, videoUrl } from './helpers'
+import { isVideoFormat } from '../../shared/media'
 import { IconClose, IconLocation, IconStar, IconTrash } from './icons'
 
 interface PhotoInspectorProps {
@@ -28,6 +29,7 @@ export default function PhotoInspector(props: PhotoInspectorProps) {
   }, [asset?.id])
 
   const available = locations.find((location) => location.status === 'available')
+  const video = asset ? isVideoFormat(asset.format) : false
 
   const showInFolder = async (location: MediaLocation): Promise<void> => {
     try { await window.albumApi.library.showInFolder(location.id) } catch (error) { props.onToast({ kind: 'error', text: errorMessage(error) }) }
@@ -67,6 +69,8 @@ export default function PhotoInspector(props: PhotoInspectorProps) {
           <div className="inspector-preview">
             {asset.missing || previewFailed
               ? <div className="inspector-preview-missing">原图不可用</div>
+              : video
+                ? <video className="inspector-video" src={videoUrl(asset.id)} controls muted playsInline preload="metadata" onError={() => setPreviewFailed(true)} />
               : <>
                 <img className={`inspector-preview-thumb ${previewLoaded ? 'hidden' : ''}`} src={thumbnailUrl(asset.id, 640)} alt="" aria-hidden="true" />
                 <img
