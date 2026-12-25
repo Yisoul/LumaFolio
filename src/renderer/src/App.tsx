@@ -6,6 +6,7 @@ import type {
   TemplateDefinition, Work
 } from '../../shared/types'
 import ContextMenu from './ContextMenu'
+import AlbumCompareView from './AlbumCompareView'
 import { confirmDialog } from './ConfirmDialog'
 import Editor from './Editor'
 import FilterChips from './FilterChips'
@@ -21,7 +22,7 @@ import ThumbSizeSlider from './ThumbSizeSlider'
 import TextInputDialog from './TextInputDialog'
 import WaterfallView from './WaterfallView'
 import { RATING_FILTER_OPTIONS, errorMessage, formatCamera, formatDate, previewUrl, ratingFilterPatch, ratingFilterValue, ratingStars, thumbnailUrl } from './helpers'
-import { IconAlbums, IconChevronDown, IconChevronLeft, IconChevronRight, IconDuplicates, IconExpand, IconFolder, IconLibrary, IconPanelLeft, IconPanelRight, IconPlus, IconRefresh, IconSearch, IconSettings, IconTrash } from './icons'
+import { IconAlbums, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconCompare, IconDuplicates, IconEdit, IconExpand, IconFolder, IconLibrary, IconPanelLeft, IconPanelRight, IconPlus, IconRefresh, IconSearch, IconSettings, IconTrash } from './icons'
 import { useShortcut } from './shortcuts'
 
 type NavKey = 'library' | 'duplicates' | 'albums' | 'settings'
@@ -229,7 +230,10 @@ export default function App() {
             <span>{scanProgress.processed} / {scanProgress.discovered}</span>
           </div>
         )}
-        {nav === 'library' && <LibraryPage roots={roots} albums={albums} onAddRoots={addRoots} onScanAll={scanAll} onRefreshStats={refreshStats} onRefreshRoots={refreshRoots} onToast={setToast} focusSearch={searchFocusRequest} onSearchFocused={() => setSearchFocusRequest(false)} settings={settings} onSettingsChange={applySettings} onAlbumsChanged={refreshAlbums} />}
+        {/* 图库常驻挂载、切页时只隐藏：筛选、已加载列表和滚动位置在去相册再回来时原样保留。 */}
+        <div className="page-slot" style={{ display: nav === 'library' ? undefined : 'none' }} aria-hidden={nav !== 'library'}>
+          <LibraryPage active={nav === 'library'} roots={roots} albums={albums} onAddRoots={addRoots} onScanAll={scanAll} onRefreshStats={refreshStats} onRefreshRoots={refreshRoots} onToast={setToast} focusSearch={searchFocusRequest} onSearchFocused={() => setSearchFocusRequest(false)} settings={settings} onSettingsChange={applySettings} onAlbumsChanged={refreshAlbums} />
+        </div>
         {nav === 'duplicates' && <DuplicatesPage onToast={setToast} onRefresh={refreshStats} />}
         {nav === 'albums' && <AlbumsPage albums={albums} selectedAlbumId={selectedAlbumId} onSelectAlbum={setSelectedAlbumId} onRefreshAlbums={refreshAlbums} templates={templates} onOpenWork={setEditingWorkId} onToast={setToast} onCreateAlbum={() => setAlbumDialogOpen(true)} settings={settings} onSettingsChange={applySettings} />}
         {nav === 'settings' && <SettingsPage roots={roots} onAddRoots={addRoots} onRemoveRoots={removeRoots} onSetRootEnabled={setRootEnabled} onScanAll={scanAll} onRefreshStats={refreshStats} onRefreshRoots={refreshRoots} onToast={setToast} settings={settings} onSettingsChange={applySettings} onUiScaleChange={changeUiScale} />}
@@ -245,6 +249,14 @@ function NavButton(props: { icon: React.ReactNode; label: string; count?: number
   return <button className={`nav-button ${props.active ? 'active' : ''}`} onClick={props.onClick}><span className="nav-icon">{props.icon}</span><span>{props.label}</span>{props.count != null && props.count > 0 && <b>{props.count}</b>}</button>
 }
 
+/** 相册封面：视频没有缩略图或读取失败时退回占位图。 */
+function AlbumCover(props: { assetId: string | null; name: string }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [props.assetId])
+  if (!props.assetId || failed) return <div className="album-placeholder">▤</div>
+  return <img src={thumbnailUrl(props.assetId, 640)} alt={props.name} onError={() => setFailed(true)} />
+}
+
 /** 批量移除后把几条结果汇总成一条提示。 */
 function sumRemovalResults(results: SourceRemovalResult[]): SourceRemovalResult {
   return results.reduce<SourceRemovalResult>((total, result) => ({
@@ -258,6 +270,7 @@ function sumRemovalResults(results: SourceRemovalResult[]): SourceRemovalResult 
 }
 
 function LibraryPage(props: {
+  active: boolean
   roots: SourceRoot[]
   albums: Album[]
   onAddRoots: () => Promise<void>
@@ -303,15 +316,15 @@ function LibraryPage(props: {
     keys: ['space'],
     scope: 'library',
     label: '全屏查看选中的照片',
-    when: () => !waterfallOpen && !contextMenu && lightboxIndex == null,
+    when: () => props.active && !waterfallOpen && !contextMenu && lightboxIndex == null,
     run: () => {
       const index = photos.findIndex((photo) => photo.id === activeId)
       if (index >= 0) setLightboxIndex(index)
     }
   })
-  useShortcut({ id: 'library.fullscreen', keys: ['f'], scope: 'library', label: '全屏浏览', when: () => !waterfallOpen, run: () => setWaterfallOpen(true) })
-  useShortcut({ id: 'library.select-all', keys: ['ctrl+a'], scope: 'library', label: '全选已加载照片', skipInInput: true, when: () => photos.length > 0, run: () => setSelected(new Set(photos.map((photo) => photo.id))) })
-  useShortcut({ id: 'library.clear-selection', keys: ['escape'], scope: 'library', label: '取消选择', when: () => selected.size > 0, run: () => setSelected(new Set()) })
+  useShortcut({ id: 'library.fullscreen', keys: ['f'], scope: 'library', label: '全屏浏览', when: () => props.active && !waterfallOpen, run: () => setWaterfallOpen(true) })
+  useShortcut({ id: 'library.select-all', keys: ['ctrl+a'], scope: 'library', label: '全选已加载照片', skipInInput: true, when: () => props.active && photos.length > 0, run: () => setSelected(new Set(photos.map((photo) => photo.id))) })
+  useShortcut({ id: 'library.clear-selection', keys: ['escape'], scope: 'library', label: '取消选择', when: () => props.active && selected.size > 0, run: () => setSelected(new Set()) })
 
   useEffect(() => {
     if (!props.focusSearch) return
@@ -321,6 +334,11 @@ function LibraryPage(props: {
     node.select()
     props.onSearchFocused()
   }, [props.focusSearch, props.onSearchFocused])
+
+  // 切到别的页面时把搜索框失焦，回来时不会还停在输入状态、单字母快捷键也能用。
+  useEffect(() => {
+    if (!props.active && searchRef.current && document.activeElement === searchRef.current) searchRef.current.blur()
+  }, [props.active])
 
   useEffect(() => {
     const timer = setTimeout(async () => {
@@ -721,6 +739,16 @@ function DuplicateCard(props: { group: DuplicateGroup; onChanged: () => Promise<
 function AlbumsPage(props: { albums: Album[]; selectedAlbumId: string | null; onSelectAlbum: (albumId: string | null) => void; onRefreshAlbums: () => Promise<void>; templates: TemplateDefinition[]; onOpenWork: (workId: string) => void; onToast: (toast: { kind: 'info' | 'error'; text: string }) => void; onCreateAlbum: () => void; settings: AppSettings; onSettingsChange: (patch: Partial<AppSettings>, persist?: 'now' | 'debounce') => void }) {
   const selected = props.albums.find((album) => album.id === props.selectedAlbumId)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; album: Album } | null>(null)
+  const [renameTarget, setRenameTarget] = useState<Album | null>(null)
+  const [compareIds, setCompareIds] = useState<Set<string>>(new Set())
+  const [compareOpen, setCompareOpen] = useState(false)
+  useEffect(() => {
+    setCompareIds((current) => {
+      const valid = new Set(props.albums.map((album) => album.id))
+      const next = new Set([...current].filter((id) => valid.has(id)))
+      return next.size === current.size ? current : next
+    })
+  }, [props.albums])
   const removeAlbum = async (album: Album) => {
     const ok = await confirmDialog({
       title: '删除相册',
@@ -731,13 +759,57 @@ function AlbumsPage(props: { albums: Album[]; selectedAlbumId: string | null; on
     if (!ok) return
     try { await window.albumApi.albums.remove(album.id); await props.onRefreshAlbums(); props.onToast({ kind: 'info', text: '相册已删除' }) } catch (error) { props.onToast({ kind: 'error', text: errorMessage(error) }) }
   }
-  if (selected) return <AlbumDetail album={selected} onBack={() => props.onSelectAlbum(null)} onRefreshAlbums={props.onRefreshAlbums} templates={props.templates} onOpenWork={props.onOpenWork} onToast={props.onToast} settings={props.settings} onSettingsChange={props.onSettingsChange} onAlbumsChanged={props.onRefreshAlbums} />
-  return <section className="page"><header className="page-header"><div><p className="eyebrow">ALBUMS</p><h1>相册</h1><p className="subtle">同一张照片可放入多个相册，不会产生额外副本。</p></div><button className="button primary" onClick={() => void props.onCreateAlbum()}>＋ 新建相册</button></header>{props.albums.length === 0 ? <EmptyState title="还没有相册" text="创建相册后，可以从图库批量选图加入。" action="新建相册" onAction={() => void props.onCreateAlbum()} /> : <div className="album-grid">{props.albums.map((album) => <button className="album-card" key={album.id} onClick={() => props.onSelectAlbum(album.id)} onContextMenu={(event) => { event.preventDefault(); setContextMenu({ x: event.clientX, y: event.clientY, album }) }}>{album.coverAssetId ? <img src={thumbnailUrl(album.coverAssetId, 640)} alt={album.name} /> : <div className="album-placeholder">▤</div>}<span><strong>{album.name}</strong><small>{formatDate(new Date(album.updatedAt).toISOString())} 更新</small></span></button>)}</div>}{contextMenu && <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} items={[{ label: '打开相册', onClick: () => props.onSelectAlbum(contextMenu.album.id) }, { label: '删除相册', separator: true, danger: true, onClick: () => void removeAlbum(contextMenu.album) }]} />}</section>
+  const renameAlbum = async (album: Album, name: string) => {
+    await window.albumApi.albums.rename(album.id, name)
+    await props.onRefreshAlbums()
+    setRenameTarget(null)
+    props.onToast({ kind: 'info', text: '相册已重命名' })
+  }
+  const toggleCompare = (albumId: string) => {
+    setCompareIds((current) => {
+      const next = new Set(current)
+      if (next.has(albumId)) next.delete(albumId)
+      else next.add(albumId)
+      return next
+    })
+  }
+  const renameDialog = renameTarget ? <TextInputDialog title="重命名相册" label="相册名称" initialValue={renameTarget.name} confirmLabel="保存" onClose={() => setRenameTarget(null)} onConfirm={(name) => renameAlbum(renameTarget, name)} /> : null
+  const compareAlbums = props.albums.filter((album) => compareIds.has(album.id))
+  if (selected) return <><AlbumDetail album={selected} onBack={() => props.onSelectAlbum(null)} onRename={() => setRenameTarget(selected)} otherAlbums={props.albums.filter((album) => album.id !== selected.id)} onRefreshAlbums={props.onRefreshAlbums} templates={props.templates} onOpenWork={props.onOpenWork} onToast={props.onToast} settings={props.settings} onSettingsChange={props.onSettingsChange} onAlbumsChanged={props.onRefreshAlbums} />{renameDialog}</>
+  return <section className="page">
+    <header className="page-header">
+      <div><p className="eyebrow">ALBUMS</p><h1>相册</h1><p className="subtle">同一张照片可放入多个相册，不会产生额外副本。</p></div>
+      <div className="button-row">
+        {compareIds.size >= 2 && <button type="button" className="button secondary" onClick={() => setCompareOpen(true)}><IconCompare size={14} />对比选中（{compareIds.size}）</button>}
+        <button type="button" className="button primary" onClick={() => void props.onCreateAlbum()}>＋ 新建相册</button>
+      </div>
+    </header>
+    {props.albums.length === 0
+      ? <EmptyState title="还没有相册" text="创建相册后，可以从图库批量选图加入。" action="新建相册" onAction={() => void props.onCreateAlbum()} />
+      : <div className="album-grid">{props.albums.map((album) => (
+        <div className={'album-card-wrap' + (compareIds.has(album.id) ? ' selected' : '')} key={album.id}>
+          <button type="button" className="album-card" onClick={() => props.onSelectAlbum(album.id)} onContextMenu={(event) => { event.preventDefault(); setContextMenu({ x: event.clientX, y: event.clientY, album }) }}>
+            <AlbumCover assetId={album.coverAssetId} name={album.name} />
+            <span><strong>{album.name}</strong><small>{formatDate(new Date(album.updatedAt).toISOString())} 更新</small></span>
+          </button>
+          <button type="button" className="album-check" title={compareIds.has(album.id) ? '移出对比' : '加入对比'} aria-label={compareIds.has(album.id) ? '移出对比' : '加入对比'} onClick={(event) => { event.stopPropagation(); toggleCompare(album.id) }}>{compareIds.has(album.id) ? <IconCheck size={12} /> : null}</button>
+        </div>
+      ))}</div>}
+    {contextMenu && <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} items={[
+      { label: '打开相册', onClick: () => props.onSelectAlbum(contextMenu.album.id) },
+      { label: '重命名相册', onClick: () => setRenameTarget(contextMenu.album) },
+      { label: '删除相册', separator: true, danger: true, onClick: () => void removeAlbum(contextMenu.album) }
+    ]} />}
+    {renameDialog}
+    {compareOpen && compareAlbums.length >= 2 && <AlbumCompareView albums={compareAlbums} onClose={() => setCompareOpen(false)} onToast={props.onToast} />}
+  </section>
 }
 
 function AlbumDetail(props: {
   album: Album
   onBack: () => void
+  onRename: () => void
+  otherAlbums: Album[]
   onRefreshAlbums: () => Promise<void>
   templates: TemplateDefinition[]
   onOpenWork: (workId: string) => void
@@ -760,6 +832,8 @@ function AlbumDetail(props: {
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1280)
   const [anchorId, setAnchorId] = useState<string | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
+  const [moveIds, setMoveIds] = useState<string[] | null>(null)
+  const [moveBusy, setMoveBusy] = useState(false)
   const load = useCallback(async () => { const [nextAssets, nextWorks] = await Promise.all([window.albumApi.albums.listAssets(props.album.id), window.albumApi.works.list(props.album.id)]); setAssets(nextAssets); setWorks(nextWorks) }, [props.album.id])
   const loadCovers = useCallback(async () => {
     try {
@@ -852,6 +926,25 @@ function AlbumDetail(props: {
     const index = assets.findIndex((item) => item.id === asset.id)
     if (index >= 0) setLightboxIndex(index)
   }
+  const openMove = (ids: string[]) => { if (ids.length > 0) setMoveIds(ids) }
+  const moveToAlbum = async (targetAlbumId: string) => {
+    if (!moveIds) return
+    setMoveBusy(true)
+    try {
+      const moved = await window.albumApi.albums.moveAssets(props.album.id, targetAlbumId, moveIds)
+      const target = props.otherAlbums.find((album) => album.id === targetAlbumId)
+      setSelected(new Set())
+      setAnchorId(null)
+      setMoveIds(null)
+      await load()
+      await props.onRefreshAlbums()
+      props.onToast({ kind: 'info', text: '已移动 ' + moved + ' 张到「' + (target?.name ?? '目标相册') + '」' })
+    } catch (error) {
+      props.onToast({ kind: 'error', text: errorMessage(error) })
+    } finally {
+      setMoveBusy(false)
+    }
+  }
   const toggleFavorite = async (asset: MediaAssetSummary): Promise<void> => {
     try {
       await window.albumApi.library.setFavorite(asset.id, !asset.favorite)
@@ -870,6 +963,7 @@ function AlbumDetail(props: {
           <div className="browse-title">
             <button type="button" className="icon-button" onClick={props.onBack} title="返回全部相册" aria-label="返回全部相册"><IconChevronLeft size={16} /></button>
             <strong>{props.album.name}</strong>
+            <button type="button" className="icon-button" title="重命名相册" aria-label="重命名相册" onClick={props.onRename}><IconEdit size={14} /></button>
             <span>{assets.length} 张 · {works.length} 套作品</span>
           </div>
           <ThumbSizeSlider value={props.settings.thumbnailSize} onChange={(value) => props.onSettingsChange({ thumbnailSize: value }, 'debounce')} />
@@ -886,6 +980,7 @@ function AlbumDetail(props: {
           <div className="button-row">
             {assets.length > 0 && <button type="button" className="text-button" onClick={() => setSelected(allSelected ? new Set() : new Set(assets.map((asset) => asset.id)))}>{allSelected ? '取消全选' : '全选'}</button>}
             {selected.size > 0 && <button type="button" className="text-button danger" onClick={() => void removeSelected()}>从相册移除 {selected.size} 张</button>}
+            {selected.size > 0 && <button type="button" className="text-button" onClick={() => openMove([...selected])}>移到其他相册…</button>}
             {selected.size > 0 && <button type="button" className="text-button" onClick={() => setExportOpen(true)}>导出选中（{selected.size}）</button>}
           </div>
         </div>
@@ -946,8 +1041,10 @@ function AlbumDetail(props: {
       {contextMenu && <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} items={[
         { label: '查看大图', hint: '空格', onClick: () => openLightbox(contextMenu.asset) },
         { label: contextMenu.asset.id === coverAssetId ? '当前已是封面' : '设为相册封面', disabled: contextMenu.asset.id === coverAssetId, onClick: () => void setCover(contextMenu.asset.id) },
+        { label: '移到其他相册…', onClick: () => openMove(selected.has(contextMenu.asset.id) ? [...selected] : [contextMenu.asset.id]) },
         { label: '从相册移除', separator: true, danger: true, onClick: () => void removeAsset(contextMenu.asset) }
       ]} />}
+      {moveIds && <MovePhotosDialog count={moveIds.length} albums={props.otherAlbums} busy={moveBusy} onClose={() => { if (!moveBusy) setMoveIds(null) }} onConfirm={(targetAlbumId) => void moveToAlbum(targetAlbumId)} />}
       {workDialogOpen && <WorkCreateDialog album={props.album} existingWorks={works} templates={props.templates} onClose={() => setWorkDialogOpen(false)} onCreate={async (request) => { try { const document = await window.albumApi.works.create(request); await load(); setWorkDialogOpen(false); props.onOpenWork(document.work.id) } catch (error) { props.onToast({ kind: 'error', text: errorMessage(error) }) } }} />}
     </section>
   )
@@ -1070,6 +1167,26 @@ function AssetPicker(props: { title: string; thumbnailSize: number; onClose: () 
     </Modal>
   )
 }
+/** 把相册里的照片移到另一个相册：加入目标相册并从当前相册移除，不复制文件。 */
+function MovePhotosDialog(props: { count: number; albums: Album[]; busy: boolean; onClose: () => void; onConfirm: (targetAlbumId: string) => void }) {
+  const [target, setTarget] = useState(props.albums[0]?.id ?? '')
+  return (
+    <Modal title={'移动 ' + props.count + ' 张照片到…'} onClose={props.onClose}>
+      {props.albums.length === 0
+        ? <p className="subtle">还没有其他相册，先在「相册」页新建一个。</p>
+        : <div className="move-album-list">{props.albums.map((album) => (
+          <button type="button" key={album.id} className={'move-album-option ' + (target === album.id ? 'active' : '')} onClick={() => setTarget(album.id)}>
+            <strong>{album.name}</strong>
+          </button>
+        ))}</div>}
+      <div className="dialog-actions">
+        <button type="button" className="button secondary" disabled={props.busy} onClick={props.onClose}>取消</button>
+        <button type="button" className="button primary" disabled={!target || props.busy} onClick={() => props.onConfirm(target)}>{props.busy ? '移动中…' : '移动'}</button>
+      </div>
+    </Modal>
+  )
+}
+
 /** 相册里导出选中照片：复制原图或统一转成 JPEG。 */
 function ExportPhotosDialog(props: {
   count: number

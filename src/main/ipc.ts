@@ -158,6 +158,7 @@ export function registerIpcHandlers(context: IpcContext): () => void {
 
   handle('albums:list', () => context.db.listAlbums())
   handle('albums:create', (_event, name: string) => context.db.createAlbum(z.string().trim().min(1).max(80).parse(name)))
+  handle('albums:rename', (_event, albumId: string, name: string) => context.db.renameAlbum(z.string().uuid().parse(albumId), z.string().trim().min(1).max(80).parse(name)))
   handle('albums:remove', (_event, albumId: string) => context.db.removeAlbum(albumId))
   handle('albums:list-assets', (_event, albumId: string) => {
     return context.db.listAlbumAssets(albumId)
@@ -168,6 +169,11 @@ export function registerIpcHandlers(context: IpcContext): () => void {
     z.array(z.string().uuid()).parse(assetIds).forEach((assetId) => context.db.addAssetToAlbum(albumId, assetId))
   })
   handle('albums:remove-asset', (_event, albumId: string, assetId: string) => context.db.removeAssetFromAlbum(albumId, assetId))
+  handle('albums:move-assets', (_event, sourceAlbumId: string, targetAlbumId: string, assetIds: string[]) => context.db.moveAssetsToAlbum(
+    z.string().uuid().parse(sourceAlbumId),
+    z.string().uuid().parse(targetAlbumId),
+    z.array(z.string().uuid()).min(1).max(2000).parse(assetIds)
+  ))
   handle('albums:reorder', (_event, albumId: string, assetIds: string[]) => context.db.reorderAlbumAssets(albumId, assetIds))
   handle('albums:set-cover', (_event, albumId: string, assetId: string) => context.db.setAlbumCover(albumId, assetId))
   handle('albums:export-photos', (_event, request: unknown) => {

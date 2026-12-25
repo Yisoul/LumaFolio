@@ -49,10 +49,12 @@ const api: AlbumStudioApi = {
   albums: {
     list: () => ipcRenderer.invoke('albums:list'),
     create: (name: string) => ipcRenderer.invoke('albums:create', name),
+    rename: (albumId: string, name: string) => ipcRenderer.invoke('albums:rename', albumId, name),
     remove: (albumId: string) => ipcRenderer.invoke('albums:remove', albumId),
     listAssets: (albumId: string) => ipcRenderer.invoke('albums:list-assets', albumId),
     addAssets: (albumId: string, assetIds: string[]) => ipcRenderer.invoke('albums:add-assets', albumId, assetIds),
     removeAsset: (albumId: string, assetId: string) => ipcRenderer.invoke('albums:remove-asset', albumId, assetId),
+    moveAssets: (sourceAlbumId: string, targetAlbumId: string, assetIds: string[]) => ipcRenderer.invoke('albums:move-assets', sourceAlbumId, targetAlbumId, assetIds),
     reorder: (albumId: string, assetIds: string[]) => ipcRenderer.invoke('albums:reorder', albumId, assetIds),
     setCover: (albumId: string, assetId: string) => ipcRenderer.invoke('albums:set-cover', albumId, assetId),
     exportPhotos: (request: ExportPhotosRequest) => ipcRenderer.invoke('albums:export-photos', request)

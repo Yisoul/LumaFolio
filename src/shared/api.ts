@@ -91,10 +91,13 @@ export interface AlbumStudioApi {
   albums: {
     list(): Promise<Album[]>
     create(name: string): Promise<Album>
+    rename(albumId: string, name: string): Promise<Album>
     remove(albumId: string): Promise<void>
     listAssets(albumId: string): Promise<MediaAssetSummary[]>
     addAssets(albumId: string, assetIds: string[]): Promise<void>
     removeAsset(albumId: string, assetId: string): Promise<void>
+    /** 把照片从 sourceAlbumId 移到 targetAlbumId，返回实际移动张数。 */
+    moveAssets(sourceAlbumId: string, targetAlbumId: string, assetIds: string[]): Promise<number>
     reorder(albumId: string, assetIds: string[]): Promise<void>
     setCover(albumId: string, assetId: string): Promise<void>
     /** 把选中的照片复制或转成 JPEG 导出到指定文件夹。 */

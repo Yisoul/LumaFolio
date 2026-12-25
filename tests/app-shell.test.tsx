@@ -77,12 +77,14 @@ function stubApi(theme: 'dark' | 'light', assets: MediaAssetSummary[] = [], root
     albums: {
       list: vi.fn(async () => []),
       create: vi.fn(),
+      rename: vi.fn(async (albumId: string, name: string) => ({ id: albumId, name, coverAssetId: null, createdAt: 0, updatedAt: 0 })),
       remove: vi.fn(),
       listAssets: vi.fn(async () => []),
       addAssets: vi.fn(),
       removeAsset: vi.fn(),
       reorder: vi.fn(),
       setCover: vi.fn(),
+      moveAssets: vi.fn(async () => 1),
       exportPhotos: vi.fn(async () => ({ exported: 1, failed: 0, skipped: 0 }))
     },
     works: {
@@ -505,5 +507,79 @@ describe('App shell', () => {
     fireEvent.click(picker.querySelectorAll('.tile-image')[2], { shiftKey: true })
 
     await waitFor(() => expect(screen.getByText('已选 3 张')).toBeTruthy())
+  })
+
+  it('keeps the library search state when visiting albums and coming back', async () => {
+    stubApi('dark', [libraryAsset(1)], [{ id: 'root-1', path: 'C:\\photos', enabled: true, createdAt: 0 }])
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelectorAll('.tile')).toHaveLength(1))
+    const search = screen.getByPlaceholderText('搜索文件名或文件夹路径') as HTMLInputElement
+    fireEvent.change(search, { target: { value: 'DSC' } })
+    fireEvent.keyDown(window, { key: '3', ctrlKey: true })
+    await waitFor(() => expect((container.querySelector('.page-slot') as HTMLElement).style.display).toBe('none'))
+    fireEvent.keyDown(window, { key: '1', ctrlKey: true })
+    await waitFor(() => expect((container.querySelector('.page-slot') as HTMLElement).style.display).toBe(''))
+    expect((screen.getByPlaceholderText('搜索文件名或文件夹路径') as HTMLInputElement).value).toBe('DSC')
+  })
+
+  it('renames an album from the album card context menu', async () => {
+    const api = stubApi('dark')
+    api.albums.list.mockResolvedValue([{ id: 'album-1', name: '旧相册', coverAssetId: null, createdAt: 0, updatedAt: 0 }])
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.browse-toolbar')).not.toBeNull())
+    fireEvent.keyDown(window, { key: '3', ctrlKey: true })
+    const card = await screen.findByText('旧相册')
+    fireEvent.contextMenu(card.closest('.album-card')!)
+    fireEvent.click(await screen.findByText('重命名相册'))
+    const input = await screen.findByLabelText('相册名称')
+    fireEvent.change(input, { target: { value: '新相册' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(api.albums.rename).toHaveBeenCalledWith('album-1', '新相册'))
+  })
+
+  it('moves selected photos to another album', async () => {
+    const api = stubApi('dark', [], [{ id: 'root-1', path: 'C:\\photos', enabled: true, createdAt: 0 }])
+    api.albums.list.mockResolvedValue([
+      { id: 'album-1', name: '相册 A', coverAssetId: null, createdAt: 0, updatedAt: 0 },
+      { id: 'album-2', name: '相册 B', coverAssetId: null, createdAt: 0, updatedAt: 0 }
+    ])
+    api.albums.listAssets.mockResolvedValue([libraryAsset(1), libraryAsset(2)])
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.browse-toolbar')).not.toBeNull())
+    fireEvent.keyDown(window, { key: '3', ctrlKey: true })
+    fireEvent.click(await screen.findByText('相册 A'))
+    await waitFor(() => expect(container.querySelectorAll('.tile')).toHaveLength(2))
+    fireEvent.click(container.querySelectorAll('.tile-image')[0])
+    fireEvent.click(await screen.findByRole('button', { name: '移到其他相册…' }))
+    fireEvent.click(await screen.findByRole('button', { name: '相册 B' }))
+    fireEvent.click(screen.getByRole('button', { name: '移动' }))
+    await waitFor(() => expect(api.albums.moveAssets).toHaveBeenCalledWith('album-1', 'album-2', ['asset-1']))
+  })
+
+  it('compares two selected albums side by side', async () => {
+    const api = stubApi('dark')
+    api.albums.list.mockResolvedValue([
+      { id: 'album-1', name: '相册 A', coverAssetId: null, createdAt: 0, updatedAt: 0 },
+      { id: 'album-2', name: '相册 B', coverAssetId: null, createdAt: 0, updatedAt: 0 }
+    ])
+    api.albums.listAssets.mockImplementation(async (albumId: string) => albumId === 'album-1' ? [libraryAsset(1)] : [libraryAsset(2)])
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.browse-toolbar')).not.toBeNull())
+    fireEvent.keyDown(window, { key: '3', ctrlKey: true })
+    await screen.findByText('相册 A')
+    const checks = container.querySelectorAll('.album-check')
+    fireEvent.click(checks[0])
+    fireEvent.click(checks[1])
+    fireEvent.click(await screen.findByRole('button', { name: /对比选中（2）/ }))
+    await waitFor(() => expect(container.querySelectorAll('.compare-column')).toHaveLength(2))
+    expect(container.querySelector('.compare-shell')?.textContent).toContain('相册 B')
+  })
+
+  it('renders a video element for video assets', async () => {
+    stubApi('dark', [{ ...libraryAsset(1), format: 'mp4' }], [{ id: 'root-1', path: 'C:\\photos', enabled: true, createdAt: 0 }])
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelectorAll('.tile')).toHaveLength(1))
+    expect(container.querySelector('.tile video')).not.toBeNull()
+    expect(container.querySelector('.tile-play')).not.toBeNull()
   })
 })

@@ -116,6 +116,32 @@ describe('AppDatabase', () => {
     expect(db.searchAssets({ limit: 10, offset: 0 }).total).toBe(0)
   })
 
+  it('renames albums and moves photos between albums', () => {
+    const albumA = db.createAlbum('A')
+    const albumB = db.createAlbum('B')
+    const renamed = db.renameAlbum(albumA.id, '新名字')
+    expect(renamed.name).toBe('新名字')
+    expect(db.getAlbum(albumA.id)?.name).toBe('新名字')
+    const root = db.createSourceRoot('D:\\p')
+    const add = (name: string, hash: string): string => db.upsertMediaLocation({
+      rootId: root.id, absolutePath: 'D:\\p\\' + name, relativePath: name, contentHash: hash,
+      sizeBytes: 1, modifiedAt: 1, width: 100, height: 100, format: 'jpeg', orientation: 'landscape'
+    }).assetId
+    const first = add('one.jpg', 'h1')
+    const second = add('two.jpg', 'h2')
+    db.addAssetToAlbum(albumA.id, first)
+    db.addAssetToAlbum(albumA.id, second)
+
+    const moved = db.moveAssetsToAlbum(albumA.id, albumB.id, [first])
+
+    expect(moved).toBe(1)
+    expect(db.listAlbumAssets(albumA.id).map((item) => item.assetId)).toEqual([second])
+    expect(db.listAlbumAssets(albumB.id).map((item) => item.assetId)).toEqual([first])
+    // 封面跟着移除的照片一起回退到剩下的第一张
+    expect(db.getAlbum(albumA.id)?.coverAssetId).toBe(second)
+    expect(db.moveAssetsToAlbum(albumA.id, albumB.id, ['missing'])).toBe(0)
+  })
+
   it('uses the first image layer of a work as its cover', () => {
     const root = db.createSourceRoot('C:\\photos')
     const { assetId } = db.upsertMediaLocation({

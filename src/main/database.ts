@@ -571,6 +571,38 @@ export class AppDatabase {
       updatedAt: asNumber(row.updated_at)
     }
   }
+
+  /** 重命名相册（只改数据库里的名字，不涉及磁盘文件）。 */
+  renameAlbum(albumId: string, name: string): Album {
+    const result = this.db.prepare('UPDATE albums SET name = ?, updated_at = ? WHERE id = ?').run(name, Date.now(), albumId)
+    if (asNumber(result.changes) === 0) throw new Error('相册不存在')
+    const album = this.getAlbum(albumId)
+    if (!album) throw new Error('相册不存在')
+    return album
+  }
+
+  /** 把一批照片从来源相册移动到目标相册（加入目标后从来源移除），返回实际移动的张数。 */
+  moveAssetsToAlbum(sourceAlbumId: string, targetAlbumId: string, assetIds: string[]): number {
+    if (sourceAlbumId === targetAlbumId) return 0
+    if (!this.getAlbum(sourceAlbumId)) throw new Error('来源相册不存在')
+    if (!this.getAlbum(targetAlbumId)) throw new Error('目标相册不存在')
+    let moved = 0
+    this.db.exec('BEGIN')
+    try {
+      for (const assetId of new Set(assetIds)) {
+        const exists = this.db.prepare('SELECT 1 FROM album_items WHERE album_id = ? AND asset_id = ?').get(sourceAlbumId, assetId)
+        if (!exists) continue
+        this.addAssetToAlbum(targetAlbumId, assetId)
+        this.removeAssetFromAlbum(sourceAlbumId, assetId)
+        moved += 1
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    return moved
+  }
   listAlbums(): Album[] {
     return (this.db.prepare('SELECT * FROM albums ORDER BY updated_at DESC').all() as Row[]).map((row) => ({
       id: asString(row.id),

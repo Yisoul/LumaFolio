@@ -49,3 +49,6 @@ export const IconFilter = (props: IconProps) => <Icon {...props}><path d="M3 5h1
 export const IconLocation = (props: IconProps) => <Icon {...props}><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z" /><circle cx="12" cy="10" r="2.4" /></Icon>
 export const IconClock = (props: IconProps) => <Icon {...props}><circle cx="12" cy="12" r="8" /><path d="M12 8v4.5l3 1.8" /></Icon>
 export const IconCamera = (props: IconProps) => <Icon {...props}><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.2" /></Icon>
+export const IconEdit = (props: IconProps) => <Icon {...props}><path d="M4 20h4l10.5-10.5a2 2 0 0 0-2.8-2.8L5.2 17.2z" /><path d="M13.5 6.5l4 4" /></Icon>
+export const IconPlay = (props: IconProps) => <Icon {...props}><path d="M8 5.5v13l11-6.5z" /></Icon>
+export const IconCompare = (props: IconProps) => <Icon {...props}><rect x="3" y="4" width="7" height="16" rx="1.5" /><rect x="14" y="4" width="7" height="16" rx="1.5" /></Icon>
