@@ -801,7 +801,7 @@ function AlbumsPage(props: { albums: Album[]; selectedAlbumId: string | null; on
       { label: '删除相册', separator: true, danger: true, onClick: () => void removeAlbum(contextMenu.album) }
     ]} />}
     {renameDialog}
-    {compareOpen && compareAlbums.length >= 2 && <AlbumCompareView albums={compareAlbums} onClose={() => setCompareOpen(false)} onToast={props.onToast} />}
+    {compareOpen && compareAlbums.length >= 2 && <AlbumCompareView albums={compareAlbums} onClose={() => setCompareOpen(false)} onToast={props.onToast} onMoved={() => props.onRefreshAlbums()} />}
   </section>
 }
 

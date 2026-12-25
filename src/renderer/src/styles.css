@@ -715,7 +715,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .compare-column > header strong { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .compare-column > header span { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .compare-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start; gap: 8px; min-height: 0; padding: 10px; overflow-y: auto; }
-.compare-tile { margin: 0; }
+.compare-tile { position: relative; margin: 0; cursor: grab; }
+.compare-tile:active { cursor: grabbing; }
+.compare-tile.dragging { opacity: .4; }
+.compare-tile video { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border: 1px solid var(--line); border-radius: 2px; background: #000; }
+.compare-column.drop-target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.compare-column.drop-target .compare-grid { background: var(--soft-accent); }
+.compare-hint { margin-left: 4px; }
 .compare-tile img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border: 1px solid var(--line); border-radius: 2px; background: var(--image-bg); }
 .compare-tile figcaption { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding-top: 4px; }
 

@@ -573,6 +573,25 @@ describe('App shell', () => {
     fireEvent.click(await screen.findByRole('button', { name: /对比选中（2）/ }))
     await waitFor(() => expect(container.querySelectorAll('.compare-column')).toHaveLength(2))
     expect(container.querySelector('.compare-shell')?.textContent).toContain('相册 B')
+
+    // 把第一列的照片拖到第二列：调用移动接口并立即挪过去。
+    const store: Record<string, string> = {}
+    const types: string[] = []
+    const dataTransfer = {
+      types,
+      effectAllowed: '',
+      dropEffect: '',
+      setData(type: string, value: string) { store[type] = value; if (!types.includes(type)) types.push(type) },
+      getData(type: string) { return store[type] ?? '' }
+    }
+    const columns = container.querySelectorAll('.compare-column')
+    const tile = columns[0].querySelector('.compare-tile')!
+    fireEvent.dragStart(tile, { dataTransfer })
+    fireEvent.dragOver(columns[1], { dataTransfer })
+    fireEvent.drop(columns[1], { dataTransfer })
+    await waitFor(() => expect(api.albums.moveAssets).toHaveBeenCalledWith('album-1', 'album-2', ['asset-1']))
+    await waitFor(() => expect(container.querySelectorAll('.compare-column')[1].querySelectorAll('.compare-tile')).toHaveLength(2))
+    expect(container.querySelectorAll('.compare-column')[0].querySelectorAll('.compare-tile')).toHaveLength(0)
   })
 
   it('renders a video element for video assets', async () => {
