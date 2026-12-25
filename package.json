@@ -1,6 +1,6 @@
 {
   "name": "luma-folio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "LumaFolio 光影册 · 把散落的照片，整理成作品。",
   "main": "./out/main/index.js",
