@@ -89,9 +89,11 @@ function stubApi(theme: 'dark' | 'light', assets: MediaAssetSummary[] = [], root
     },
     works: {
       list: vi.fn(async () => []),
-      listCovers: vi.fn(async () => [])
+      listCovers: vi.fn(async () => []),
+      create: vi.fn(async (request: { name: string }) => ({ work: { id: 'work-1', albumId: 'album-1', name: request.name, outputMode: 'pages', canvasWidth: 1080, canvasHeight: 1440, background: '#ffffff', createdAt: 0, updatedAt: 0 }, pages: [] })),
+      get: vi.fn(async () => ({ work: { id: 'work-1', albumId: 'album-1', name: '作品', outputMode: 'pages', canvasWidth: 1080, canvasHeight: 1440, background: '#ffffff', createdAt: 0, updatedAt: 0 }, pages: [] }))
     },
-    fonts: {},
+    fonts: { list: vi.fn(async () => []) },
     templates: { list: vi.fn(async () => []), save: vi.fn() },
     exporter: { run: vi.fn() }
   }
@@ -600,5 +602,29 @@ describe('App shell', () => {
     await waitFor(() => expect(container.querySelectorAll('.tile')).toHaveLength(1))
     expect(container.querySelector('.tile video')).not.toBeNull()
     expect(container.querySelector('.tile-play')).not.toBeNull()
+  })
+
+  it('starts a layout with the selected album photos and the chosen template', async () => {
+    const api = stubApi('dark', [], [{ id: 'root-1', path: 'C:\\photos', enabled: true, createdAt: 0 }])
+    api.albums.list.mockResolvedValue([{ id: 'album-1', name: '相册 A', coverAssetId: null, createdAt: 0, updatedAt: 0 }])
+    api.albums.listAssets.mockResolvedValue([libraryAsset(1), libraryAsset(2), libraryAsset(3)])
+    api.templates.list.mockResolvedValue([
+      { id: 'grid-four', name: '四宫格', category: 'pages', canvasWidth: 1080, canvasHeight: 1440, background: '#ffffff', layers: [] },
+      { id: 'long-strip-3', name: '三图长竖条', category: 'long_image', canvasWidth: 1080, canvasHeight: 4320, background: '#141416', layers: [] }
+    ])
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.browse-toolbar')).not.toBeNull())
+    fireEvent.keyDown(window, { key: '3', ctrlKey: true })
+    fireEvent.click(await screen.findByText('相册 A'))
+    await waitFor(() => expect(container.querySelectorAll('.tile')).toHaveLength(3))
+    fireEvent.click(container.querySelectorAll('.tile-image')[0])
+    fireEvent.click(container.querySelectorAll('.tile-image')[2], { ctrlKey: true })
+    fireEvent.click(await screen.findByRole('button', { name: /开始排版（2 张）/ }))
+    expect(await screen.findByText(/将用相册里选中的 2 张照片直接排版/)).toBeTruthy()
+    expect(screen.getByText('多页排版模板')).toBeTruthy()
+    expect(screen.getByText('长图 / 长竖条模板')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /三图长竖条/ }))
+    fireEvent.click(screen.getByRole('button', { name: '创建并进入编辑器' }))
+    await waitFor(() => expect(api.works.create).toHaveBeenCalledWith(expect.objectContaining({ templateId: 'long-strip-3', outputMode: 'long_image', assetIds: ['asset-1', 'asset-3'] })))
   })
 })

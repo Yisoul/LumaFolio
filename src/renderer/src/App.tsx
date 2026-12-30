@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppStats, CreateWorkRequest } from '../../shared/api'
+import { BUILT_IN_TEMPLATES } from '../../shared/templates'
 import type {
   Album, AppSettings, AppTheme, DuplicateGroup, FolderSummary, MediaAssetSummary, MediaLocation, OutputMode,
   FolderImpact, PhotoExportMode, ScanProgress, SearchFilters, SourceRemovalMode, SourceRemovalResult, SourceRoot,
@@ -970,7 +971,7 @@ function AlbumDetail(props: {
           <div className="browse-tools">
             <button type="button" className="icon-button" title="全屏浏览（F）" disabled={assets.length === 0} onClick={() => setWaterfallOpen(true)}><IconExpand size={16} /></button>
             <button type="button" className="icon-button" title="选择照片" onClick={() => setPickerOpen(true)}><IconPlus size={16} /></button>
-            <button type="button" className="button primary compact" onClick={() => setWorkDialogOpen(true)}>开始排版</button>
+            <button type="button" className="button primary compact" title={selected.size > 0 ? '用选中的照片开始排版' : '用整个相册开始排版'} onClick={() => setWorkDialogOpen(true)}>开始排版{selected.size > 0 ? '（' + selected.size + ' 张）' : ''}</button>
             <button type="button" className="icon-button danger" title="删除相册" onClick={() => void removeAlbum()}><IconTrash size={16} /></button>
             <button type="button" className={`icon-button ${inspectorOpen ? 'active' : ''}`} title={inspectorOpen ? '收起信息栏' : '显示信息栏'} onClick={() => setInspectorOpen((open) => !open)}><IconPanelRight size={16} /></button>
           </div>
@@ -1045,17 +1046,42 @@ function AlbumDetail(props: {
         { label: '从相册移除', separator: true, danger: true, onClick: () => void removeAsset(contextMenu.asset) }
       ]} />}
       {moveIds && <MovePhotosDialog count={moveIds.length} albums={props.otherAlbums} busy={moveBusy} onClose={() => { if (!moveBusy) setMoveIds(null) }} onConfirm={(targetAlbumId) => void moveToAlbum(targetAlbumId)} />}
-      {workDialogOpen && <WorkCreateDialog album={props.album} existingWorks={works} templates={props.templates} onClose={() => setWorkDialogOpen(false)} onCreate={async (request) => { try { const document = await window.albumApi.works.create(request); await load(); setWorkDialogOpen(false); props.onOpenWork(document.work.id) } catch (error) { props.onToast({ kind: 'error', text: errorMessage(error) }) } }} />}
+      {workDialogOpen && <WorkCreateDialog album={props.album} existingWorks={works} templates={props.templates} selectedAssetIds={assets.filter((asset) => selected.has(asset.id)).map((asset) => asset.id)} onClose={() => setWorkDialogOpen(false)} onCreate={async (request) => { try { const document = await window.albumApi.works.create(request); await load(); setWorkDialogOpen(false); props.onOpenWork(document.work.id) } catch (error) { props.onToast({ kind: 'error', text: errorMessage(error) }) } }} />}
     </section>
   )
 }
 
-function WorkCreateDialog(props: { album: Album; existingWorks: Work[]; templates: TemplateDefinition[]; onClose: () => void; onCreate: (request: CreateWorkRequest) => Promise<void> }) {
+/** 模板缩略图：按画布比例把每个图层画成小方块，直观看出是几图排版。 */
+function TemplateThumb({ template }: { template: TemplateDefinition }) {
+  const scale = Math.min(38 / template.canvasWidth, 46 / template.canvasHeight)
+  const width = Math.max(1, Math.round(template.canvasWidth * scale))
+  const height = Math.max(1, Math.round(template.canvasHeight * scale))
+  return (
+    <span className="template-thumb">
+      <span className="template-mini" style={{ width, height, background: template.background }}>
+        {template.layers.map((layer, index) => (
+          <i key={index} className={layer.type === 'text' ? 'text' : ''} style={{ left: layer.x * 100 + '%', top: layer.y * 100 + '%', width: layer.width * 100 + '%', height: layer.height * 100 + '%' }} />
+        ))}
+      </span>
+    </span>
+  )
+}
+
+function WorkCreateDialog(props: { album: Album; existingWorks: Work[]; templates: TemplateDefinition[]; selectedAssetIds?: string[]; onClose: () => void; onCreate: (request: CreateWorkRequest) => Promise<void> }) {
+  const orderedTemplates = useMemo(() => {
+    const rank = (template: TemplateDefinition): number => {
+      const index = BUILT_IN_TEMPLATES.findIndex((item) => item.id === template.id)
+      return index >= 0 ? index : 1000
+    }
+    return [...props.templates].sort((left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name, 'zh-Hans-CN'))
+  }, [props.templates])
   const [name, setName] = useState(() => nextWorkName(props.album.name, props.existingWorks))
-  const [templateId, setTemplateId] = useState(props.templates[0]?.id ?? '')
-  const template = props.templates.find((item) => item.id === templateId)
+  const [templateId, setTemplateId] = useState(orderedTemplates[0]?.id ?? '')
+  const template = orderedTemplates.find((item) => item.id === templateId)
   const outputMode: OutputMode = template?.category ?? 'pages'
-  return <Modal title="创建排版作品" onClose={props.onClose}><div className="form-stack"><label>作品名称<input value={name} onChange={(event) => setName(event.target.value)} /></label><div><label>起始模板</label><div className="template-picker">{props.templates.map((item) => <button key={item.id} className={item.id === templateId ? 'active' : ''} onClick={() => setTemplateId(item.id)}><i className={`template-shape template-${item.id}`} /><span>{item.name}</span></button>)}</div></div><p className="subtle">输出方式：{outputMode === 'long_image' ? '单张长图' : '封面与多页图片组'}</p><button className="button primary full" disabled={!name.trim() || !templateId} onClick={() => void props.onCreate({ albumId: props.album.id, name: name.trim(), outputMode, templateId })}>创建并进入编辑器</button></div></Modal>
+  const selectedIds = props.selectedAssetIds ?? []
+  const groups: Array<{ key: OutputMode; label: string }> = [{ key: 'pages', label: '多页排版模板' }, { key: 'long_image', label: '长图 / 长竖条模板' }]
+  return <Modal title="创建排版作品" onClose={props.onClose}><div className="form-stack"><label>作品名称<input value={name} onChange={(event) => setName(event.target.value)} /></label>{selectedIds.length > 0 && <p className="subtle">将用相册里选中的 {selectedIds.length} 张照片直接排版，未选中的照片不会放进作品。</p>}{groups.map((group) => { const list = orderedTemplates.filter((item) => item.category === group.key); if (list.length === 0) return null; return <div key={group.key}><label>{group.label}</label><div className="template-picker">{list.map((item) => <button type="button" key={item.id} className={item.id === templateId ? 'active' : ''} onClick={() => setTemplateId(item.id)} title={item.name + ' · ' + item.canvasWidth + '×' + item.canvasHeight}><TemplateThumb template={item} /><span>{item.name}</span></button>)}</div></div> })}<p className="subtle">输出方式：{outputMode === 'long_image' ? '单张长图（' + (template?.canvasWidth ?? 1080) + ' × ' + (template?.canvasHeight ?? 1440) + '）' : '封面与多页图片组'}</p><button className="button primary full" disabled={!name.trim() || !templateId} onClick={() => void props.onCreate({ albumId: props.album.id, name: name.trim(), outputMode, templateId, assetIds: selectedIds.length > 0 ? selectedIds : undefined })}>创建并进入编辑器</button></div></Modal>
 }
 
 function AssetPicker(props: { title: string; thumbnailSize: number; onClose: () => void; onConfirm: (ids: string[]) => Promise<void> }) {

@@ -6,6 +6,7 @@ import type { BackupService } from './backup'
 import type { FontService } from './fonts'
 import type { AppDatabase } from './database'
 import type { WorkExporter } from './exporter'
+import { createWorkFromTemplate } from './work-create'
 import { exportPhotos } from './photo-export'
 import type { LibraryScanner } from './scanner'
 import type { SettingsService } from './settings'
@@ -192,10 +193,11 @@ export function registerIpcHandlers(context: IpcContext): () => void {
     name: string
     outputMode: OutputMode
     templateId?: string
+    assetIds?: string[]
     canvasWidth?: number
     canvasHeight?: number
     background?: string
-  }) => createWorkFromTemplate(context, request))
+  }) => createWorkFromTemplate(context.db, request))
   handle('works:get', (_event, workId: string) => requireWorkDocument(context, workId))
   handle('works:update', (_event, workId: string, changes: Record<string, unknown>) => {
     context.db.updateWork(workId, changes as Parameters<AppDatabase['updateWork']>[1])
@@ -244,68 +246,6 @@ async function scanAll(context: IpcContext): Promise<void> {
 function broadcast(context: IpcContext, channel: string, payload: unknown): void {
   const window = context.getWindow()
   if (window && !window.isDestroyed()) window.webContents.send(channel, payload)
-}
-
-function createWorkFromTemplate(context: IpcContext, request: {
-  albumId: string
-  name: string
-  outputMode: OutputMode
-  templateId?: string
-  canvasWidth?: number
-  canvasHeight?: number
-  background?: string
-}) {
-  const template = context.db.listTemplates()
-    .map((item) => item.payload as TemplateDefinition)
-    .find((item) => item.id === request.templateId)
-  const outputMode = template?.category ?? request.outputMode
-  const work = context.db.createWork({
-    albumId: request.albumId,
-    name: request.name,
-    outputMode,
-    canvasWidth: request.canvasWidth ?? template?.canvasWidth ?? 1080,
-    canvasHeight: request.canvasHeight ?? template?.canvasHeight ?? 1440,
-    background: request.background ?? template?.background ?? '#ffffff'
-  })
-  const page = context.db.createPage(work.id, 0, template?.background ?? work.background)
-  const albumAssets = context.db.listAlbumAssets(request.albumId)
-  let imageIndex = 0
-
-  for (const layer of template?.layers ?? []) {
-    if (layer.type === 'image') {
-      const asset = albumAssets[imageIndex++]?.assetId ?? null
-      context.db.createImageLayer(page.id, {
-        assetId: asset,
-        x: layer.x,
-        y: layer.y,
-        width: layer.width,
-        height: layer.height,
-        rotation: layer.rotation,
-        zIndex: layer.zIndex,
-        fit: layer.style.fit === 'contain' ? 'contain' : 'cover',
-        radius: typeof layer.style.radius === 'number' ? layer.style.radius : 0
-      })
-    } else {
-      context.db.createTextLayer(page.id, {
-        x: layer.x,
-        y: layer.y,
-        width: layer.width,
-        height: layer.height,
-        rotation: layer.rotation,
-        zIndex: layer.zIndex,
-        text: layer.text ?? '{{album}}',
-        fontSize: typeof layer.style.fontSize === 'number' ? layer.style.fontSize : 56,
-        color: typeof layer.style.color === 'string' ? layer.style.color : '#111111',
-        fontFamily: typeof layer.style.fontFamily === 'string' ? layer.style.fontFamily : 'Microsoft YaHei',
-        fontWeight: typeof layer.style.fontWeight === 'string' ? layer.style.fontWeight : 'normal',
-        align: layer.style.align === 'center' || layer.style.align === 'right' ? layer.style.align : 'left',
-        letterSpacing: typeof layer.style.letterSpacing === 'number' ? layer.style.letterSpacing : 0,
-        lineHeight: typeof layer.style.lineHeight === 'number' ? layer.style.lineHeight : 1.2
-      })
-    }
-  }
-
-  return requireWorkDocument(context, work.id)
 }
 
 function requireWorkDocument(context: IpcContext, workId: string) {

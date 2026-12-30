@@ -45,6 +45,8 @@ export interface CreateWorkRequest {
   name: string
   outputMode: OutputMode
   templateId?: string
+  /** 只用这些照片（按相册内顺序）填进模板；不传则用整个相册。 */
+  assetIds?: string[]
   canvasWidth?: number
   canvasHeight?: number
   background?: string

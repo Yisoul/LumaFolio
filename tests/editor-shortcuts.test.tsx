@@ -92,6 +92,23 @@ describe('editor shortcuts', () => {
     expect(container.querySelectorAll('.layer-row')).toHaveLength(1)
   })
 
+  it('batch deletes layers selected with shift click', async () => {
+    const api = stubApi()
+    const base = workDocument.pages[0].layers[0]
+    api.works.get.mockResolvedValue({ ...workDocument, pages: [{ ...workDocument.pages[0], layers: [
+      { ...base, id: 'layer-1', zIndex: 1 }, { ...base, id: 'layer-2', zIndex: 2 }, { ...base, id: 'layer-3', zIndex: 3 }
+    ] }] })
+    const { container } = render(<ShortcutProvider><Editor workId="work-1" onBack={async () => undefined} onToast={() => undefined} /><ConfirmHost /></ShortcutProvider>)
+    await waitFor(() => expect(container.querySelectorAll('.layer-row')).toHaveLength(3))
+    const rows = container.querySelectorAll('.layer-select')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[2], { shiftKey: true })
+    expect(container.querySelectorAll('.layer-row.active')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: /删除选中（3）/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认删除' }))
+    await waitFor(() => expect(api.works.deleteLayer).toHaveBeenCalledTimes(3))
+  })
+
   it('nudges the selected layer by one canvas pixel and ten with Shift', async () => {
     const { api } = await renderEditor()
 
